@@ -18,3 +18,8 @@ Application locale en Python permettant de gerer un parc d'ordinateurs portables
 
 3. Lancer l'application :
    streamlit run app.py
+   
+   
+4 git repo :
+   https://github.com/Luk007-rgb/laptop_manager
+   
