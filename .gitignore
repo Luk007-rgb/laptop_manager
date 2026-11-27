@@ -1,0 +1,23 @@
+# Environnement virtuel
+.venv/
+venv/
+env/
+
+# Fichiers Python compiles
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Variables d'environnement et secrets
+.env
+.streamlit/secrets.toml
+
+# Base de donnees et fichiers generes
+*.db
+*.sqlite3
+qrcodes/
+
+# Editeurs
+.vscode/
+*.sublime-project
+*.sublime-workspace
