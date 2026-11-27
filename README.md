@@ -1,4 +1,7 @@
-# Laptop Fleet Manager
+# laptop_manager
+Laptop manager repository
+
+## Laptop Fleet Manager
 
 Application locale en Python permettant de gerer un parc d'ordinateurs portables, d'enregistrer leurs mouvements et de generer des QR Codes d'identification a scanner lors de la reception.
 
