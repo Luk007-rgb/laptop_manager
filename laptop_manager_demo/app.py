@@ -119,10 +119,10 @@ def save_proof_log(
 init_proof_table()
 
 st.set_page_config(
-    page_title=os.getenv("APP_NAME", "Assets Management par LCH"),
+    page_title=os.getenv("APP_NAME", "Assets Management"),
     layout="wide",
 )
-st.title(f"💻 {os.getenv('APP_NAME', 'Assets Management par LCH')}")
+st.title(f"💻 {os.getenv('APP_NAME', 'Assets Management')}")
 
 tab_scan, tab_add, tab_list = st.tabs(
     ["🔍 Scanner / Réceptionner", "➕ Ajouter un Laptop", "📋 Inventaire & Preuves"]
@@ -246,7 +246,7 @@ with tab_scan:
                     )
                 with c_txt:
                     st.code(
-                        f"CERTIFICAT D'HORODATAGE — ASSETS MANAGEMENT PAR LCH\n"
+                        f"CERTIFICAT D'HORODATAGE — ASSETS MANAGEMENT\n"
                         f"Software CHATENET'Software International\n"
                         f"Référence   : {last_proof['receipt_code']}\n"
                         f"Asset Tag   : {last_proof['asset_tag']}\n"
