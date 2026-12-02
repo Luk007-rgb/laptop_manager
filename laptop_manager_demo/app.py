@@ -11,18 +11,23 @@ import pandas as pd
 import qrcode
 import streamlit as st
 
-from database import add_laptop, get_all_laptops, get_laptop_by_tag, init_db, update_laptop_status
+from database import (
+    add_laptop,
+    get_all_laptops,
+    get_laptop_by_tag,
+    init_db,
+    update_laptop_status,
+)
 from qr_utils import generate_asset_qr
 
 load_dotenv()
-init_db()
 
 DB_PATH = os.getenv("DB_PATH", "parc_laptops.db")
 SECRET_SALT = os.getenv("PROOF_SECRET_SALT", "LCH-ASSETS-2026-SALT")
 
 
 def init_proof_table():
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(DB_PATH, timeout=10) as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS asset_proof_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -39,24 +44,38 @@ def init_proof_table():
         """)
 
 
+@st.cache_resource
+def setup_databases():
+    init_db()
+    init_proof_table()
+    return True
+
+
 def get_all_proofs():
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(DB_PATH, timeout=10) as conn:
         conn.row_factory = sqlite3.Row
         return conn.execute(
             "SELECT * FROM asset_proof_logs ORDER BY id DESC"
         ).fetchall()
 
 
-def compute_proof(asset_tag: str, action_type: str, condition_check: str, actor_name: str):
+def compute_proof(
+    asset_tag: str, action_type: str, condition_check: str, actor_name: str
+):
     now_utc = datetime.now(timezone.utc)
     now_paris = now_utc.astimezone(ZoneInfo("Europe/Paris"))
 
     ts_utc = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     ts_paris = now_paris.strftime("%d/%m/%Y %H:%M:%S %Z")
 
-    raw_payload = f"{SECRET_SALT}|{asset_tag}|{action_type}|{condition_check}|{actor_name}|{ts_utc}"
+    raw_payload = (
+        f"{SECRET_SALT}|{asset_tag}|{action_type}|"
+        f"{condition_check}|{actor_name}|{ts_utc}"
+    )
     full_hash = hashlib.sha256(raw_payload.encode("utf-8")).hexdigest()
-    receipt_code = f"LCH-{now_paris.strftime('%Y%m%d-%H%M%S')}-{full_hash[:6].upper()}"
+    receipt_code = (
+        f"LCH-{now_paris.strftime('%Y%m%d-%H%M%S')}-{full_hash[:6].upper()}"
+    )
 
     return receipt_code, ts_paris, ts_utc, full_hash
 
@@ -94,7 +113,7 @@ def save_proof_log(
     ts_utc: str,
     proof_hash: str,
 ):
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(DB_PATH, timeout=10) as conn:
         conn.execute(
             """
             INSERT INTO asset_proof_logs (
@@ -116,13 +135,13 @@ def save_proof_log(
         )
 
 
-init_proof_table()
-
 st.set_page_config(
     page_title=os.getenv("APP_NAME", "Assets Management"),
     layout="wide",
 )
 st.title(f"💻 {os.getenv('APP_NAME', 'Assets Management')}")
+
+setup_databases()
 
 tab_scan, tab_add, tab_list = st.tabs(
     ["🔍 Scanner / Réceptionner", "➕ Ajouter un Laptop", "📋 Inventaire & Preuves"]
@@ -177,15 +196,21 @@ with tab_scan:
                     ).strip()
 
                 st.info(f"Captcha de validation humaine : **`{expected_code}`**")
-                user_code = st.text_input(
-                    "Recopiez le code ci-dessus pour générer le QR Code de preuve*"
-                ).strip().upper()
+                user_code = (
+                    st.text_input(
+                        "Recopiez le code ci-dessus pour générer le QR Code de preuve*"
+                    )
+                    .strip()
+                    .upper()
+                )
 
                 submitted = st.form_submit_button("Valider et générer la preuve QR")
 
                 if submitted:
                     if not actor_name:
-                        st.warning("Veuillez renseigner le nom du collaborateur / déclarant.")
+                        st.warning(
+                            "Veuillez renseigner le nom du collaborateur / déclarant."
+                        )
                     elif user_code != expected_code:
                         st.error("Code captcha incorrect. Un nouveau code a été généré.")
                         st.session_state[captcha_key] = secrets.token_hex(2).upper()
@@ -206,12 +231,19 @@ with tab_scan:
                             full_hash,
                         )
 
-                        new_status = "Réceptionné" if action_type == "Rendu" else "Attribué"
+                        new_status = (
+                            "Réceptionné" if action_type == "Rendu" else "Attribué"
+                        )
                         new_assignee = "" if action_type == "Rendu" else actor_name
                         update_laptop_status(scanned_tag, new_status, new_assignee)
 
                         qr_bytes = build_proof_qr_bytes(
-                            receipt_code, scanned_tag, action_type, actor_name, ts_utc, full_hash
+                            receipt_code,
+                            scanned_tag,
+                            action_type,
+                            actor_name,
+                            ts_utc,
+                            full_hash,
                         )
                         st.session_state[f"last_proof_{scanned_tag}"] = {
                             "receipt_code": receipt_code,
@@ -230,7 +262,9 @@ with tab_scan:
 
             last_proof = st.session_state.get(f"last_proof_{scanned_tag}")
             if last_proof:
-                st.success(f"Preuve horodatée enregistrée : **{last_proof['receipt_code']}**")
+                st.success(
+                    f"Preuve horodatée enregistrée : **{last_proof['receipt_code']}**"
+                )
                 c_qr, c_txt = st.columns([1, 2])
                 with c_qr:
                     st.image(
@@ -290,9 +324,7 @@ with tab_add:
                     )
                     qr_path = generate_asset_qr(asset_tag)
                     st.success(f"Laptop {asset_tag} enregistré avec succès !")
-                    st.image(
-                        qr_path, caption=f"QR Code : {asset_tag}", width=200
-                    )
+                    st.image(qr_path, caption=f"QR Code : {asset_tag}", width=200)
                 except Exception as e:
                     st.error(
                         f"Erreur (doublon probable d'Asset Tag ou N° de série) : {e}"
