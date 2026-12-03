@@ -1,61 +1,84 @@
-import os
-import sqlite3
-from dotenv import load_dotenv
+import streamlit as st
+from sqlalchemy import text
 
-load_dotenv()
-DB_PATH = os.getenv("DB_PATH", "parc_laptops.db")
+
+def _get_conn():
+    return st.connection("postgresql", type="sql")
 
 
 def init_db():
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS laptops (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                asset_tag TEXT UNIQUE NOT NULL,
-                brand TEXT NOT NULL,
-                model TEXT NOT NULL,
-                serial_number TEXT UNIQUE NOT NULL,
-                assigned_to TEXT,
-                status TEXT NOT NULL,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
+    conn = _get_conn()
+    with conn.session as s:
+        s.execute(
+            text("""
+                CREATE TABLE IF NOT EXISTS laptops (
+                    id SERIAL PRIMARY KEY,
+                    asset_tag TEXT UNIQUE NOT NULL,
+                    brand TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    serial_number TEXT UNIQUE NOT NULL,
+                    assigned_to TEXT,
+                    status TEXT NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+        )
+        s.commit()
 
 
 def add_laptop(asset_tag, brand, model, serial_number, assigned_to, status):
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute(
-            """
-            INSERT INTO laptops (asset_tag, brand, model, serial_number, assigned_to, status)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (asset_tag, brand, model, serial_number, assigned_to, status),
+    conn = _get_conn()
+    with conn.session as s:
+        s.execute(
+            text("""
+                INSERT INTO laptops (asset_tag, brand, model, serial_number, assigned_to, status)
+                VALUES (:asset_tag, :brand, :model, :serial_number, :assigned_to, :status)
+            """),
+            {
+                "asset_tag": asset_tag,
+                "brand": brand,
+                "model": model,
+                "serial_number": serial_number,
+                "assigned_to": assigned_to,
+                "status": status,
+            },
         )
+        s.commit()
 
 
 def get_all_laptops():
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.row_factory = sqlite3.Row
-        return conn.execute(
-            "SELECT * FROM laptops ORDER BY updated_at DESC"
-        ).fetchall()
+    conn = _get_conn()
+    df = conn.query(
+        "SELECT * FROM laptops ORDER BY updated_at DESC",
+        ttl=0,
+    )
+    return df.to_dict(orient="records")
 
 
 def get_laptop_by_tag(asset_tag):
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.row_factory = sqlite3.Row
-        return conn.execute(
-            "SELECT * FROM laptops WHERE asset_tag = ?", (asset_tag,)
-        ).fetchone()
+    conn = _get_conn()
+    df = conn.query(
+        "SELECT * FROM laptops WHERE asset_tag = :asset_tag",
+        params={"asset_tag": asset_tag},
+        ttl=0,
+    )
+    records = df.to_dict(orient="records")
+    return records[0] if records else None
 
 
 def update_laptop_status(asset_tag, new_status, assigned_to):
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute(
-            """
-            UPDATE laptops
-            SET status = ?, assigned_to = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE asset_tag = ?
-            """,
-            (new_status, assigned_to, asset_tag),
+    conn = _get_conn()
+    with conn.session as s:
+        s.execute(
+            text("""
+                UPDATE laptops
+                SET status = :status, assigned_to = :assigned_to, updated_at = CURRENT_TIMESTAMP
+                WHERE asset_tag = :asset_tag
+            """),
+            {
+                "status": new_status,
+                "assigned_to": assigned_to,
+                "asset_tag": asset_tag,
+            },
         )
+        s.commit()
