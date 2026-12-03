@@ -136,6 +136,65 @@ def save_proof_log(
         s.commit()
 
 
+@st.dialog("🔄 Restitution d'équipement")
+def open_restitution_popup(laptop: dict):
+    asset_tag = laptop["asset_tag"]
+    current_assignee = laptop.get("assigned_to") or ""
+
+    st.write(
+        f"**Équipement :** `{asset_tag}` — {laptop['brand']} {laptop['model']} "
+        f"(Statut actuel : **{laptop['status']}**)"
+    )
+
+    actor_name = st.text_input(
+        "Collaborateur qui restitue*",
+        value=current_assignee,
+        placeholder="Prénom Nom",
+    ).strip()
+    condition_check = st.selectbox(
+        "État du matériel*",
+        ["Conforme / Bon état", "Usure normale", "Endommagé / À vérifier"],
+    )
+    accessories_ok = st.selectbox(
+        "Accessoires*",
+        ["Chargeur rendu / présent", "Chargeur manquant", "Non applicable"],
+    )
+
+    col_confirm, col_cancel = st.columns(2)
+    with col_confirm:
+        confirmed = st.button(
+            "Confirmer la restitution", type="primary", use_container_width=True
+        )
+    with col_cancel:
+        if st.button("Annuler", use_container_width=True):
+            st.rerun()
+
+    if confirmed:
+        if not actor_name:
+            st.warning("Veuillez saisir le nom du collaborateur.")
+            return
+
+        receipt_code, ts_paris, ts_utc, full_hash = compute_proof(
+            asset_tag, "Restitué", condition_check, actor_name
+        )
+        save_proof_log(
+            receipt_code,
+            asset_tag,
+            "Restitué",
+            condition_check,
+            accessories_ok,
+            actor_name,
+            ts_paris,
+            ts_utc,
+            full_hash,
+        )
+        update_laptop_status(asset_tag, "Restitué", "")
+        st.session_state["restitution_toast"] = (
+            f"{asset_tag} marqué comme **Restitué** (Réf: {receipt_code})."
+        )
+        st.rerun()
+
+
 init_proof_table()
 
 st.set_page_config(
@@ -143,6 +202,9 @@ st.set_page_config(
     layout="wide",
 )
 st.title(f"💻 {os.getenv('APP_NAME', 'Assets Management Demo site')}")
+
+if "restitution_toast" in st.session_state:
+    st.success(st.session_state.pop("restitution_toast"))
 
 tab_scan, tab_add, tab_list = st.tabs(
     ["🔍 Scanner / Réceptionner", "➕ Ajouter un Laptop", "📋 Inventaire & Preuves"]
@@ -324,6 +386,17 @@ with tab_list:
     if rows:
         df = pd.DataFrame([dict(r) for r in rows])
         st.dataframe(df, use_container_width=True)
+
+        st.markdown("#### Restitution rapide par pop-up")
+        tags = [r["asset_tag"] for r in rows]
+        selected_tag = st.selectbox(
+            "Choisir un équipement", tags, key="popup_restitution_tag"
+        )
+        selected_laptop = next(
+            (r for r in rows if r["asset_tag"] == selected_tag), None
+        )
+        if selected_laptop and st.button("🔄 Ouvrir la pop-up de restitution"):
+            open_restitution_popup(selected_laptop)
     else:
         st.info("Aucun laptop enregistré pour le moment.")
 
