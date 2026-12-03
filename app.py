@@ -24,6 +24,7 @@ load_dotenv()
 init_db()
 
 SECRET_SALT = os.getenv("PROOF_SECRET_SALT", "LCH-ASSETS-2026-SALT")
+STATUS_OPTIONS = ["En stock", "Attribué", "En commande", "Restitué"]
 
 
 def _get_conn():
@@ -172,13 +173,13 @@ with tab_scan:
             expected_code = st.session_state[captcha_key]
 
             with st.form(f"proof_form_{scanned_tag}"):
-                st.markdown("### 🛡️ Questionnaire de preuve horodatée (Rendu / Gardé)")
+                st.markdown("### 🛡️ Questionnaire de preuve horodatée (Restitué / Gardé)")
 
                 col1, col2 = st.columns(2)
                 with col1:
                     action_type = st.radio(
                         "Mouvement constaté*",
-                        ["Rendu", "Gardé"],
+                        ["Restitué", "Gardé"],
                         horizontal=True,
                     )
                     condition_check = st.selectbox(
@@ -225,8 +226,8 @@ with tab_scan:
                             full_hash,
                         )
 
-                        new_status = "Réceptionné" if action_type == "Rendu" else "Attribué"
-                        new_assignee = "" if action_type == "Rendu" else actor_name
+                        new_status = "Restitué" if action_type == "Restitué" else "Attribué"
+                        new_assignee = "" if action_type == "Restitué" else actor_name
                         update_laptop_status(scanned_tag, new_status, new_assignee)
 
                         qr_bytes = build_proof_qr_bytes(
@@ -291,9 +292,7 @@ with tab_add:
         with col2:
             serial_number = st.text_input("Numéro de série*").strip()
             assigned_to = st.text_input("Utilisateur attribué (optionnel)")
-            status = st.selectbox(
-                "Statut initial", ["En stock", "Attribué", "En commande"]
-            )
+            status = st.selectbox("Statut initial", STATUS_OPTIONS)
 
         submitted = st.form_submit_button("Enregistrer et générer le QR Code")
         if submitted:
@@ -329,7 +328,7 @@ with tab_list:
         st.info("Aucun laptop enregistré pour le moment.")
 
     st.divider()
-    st.subheader("Journal des preuves horodatées (Rendu / Gardé)")
+    st.subheader("Journal des preuves horodatées (Restitué / Gardé)")
     proofs = get_all_proofs()
     if proofs:
         df_proofs = pd.DataFrame([dict(p) for p in proofs])
